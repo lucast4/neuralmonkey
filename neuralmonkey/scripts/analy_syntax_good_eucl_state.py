@@ -2466,7 +2466,7 @@ def targeted_pca_clean_plots_and_dfdist(DFallpa, animal, date, SAVEDIR_ALL, DEBU
 
         # Do euclid dist for a subset of questions (it is quicker than doing all)
         restrict_questions_based_on_subspace = {
-            tuple(["epoch", "gridloc", "DIFF_gridloc", "chunk_rank", "shape", "rank_conj"]):["11_twoshapes"] # Just for trying out on two-shapes data.
+            tuple(["epoch", "gridloc", "DIFF_gridloc", "chunk_rank", "shape", "rank_conj"]):["11_twoshapes", "14_onset_vs_offset"] # Just for trying out on two-shapes data.
             }
 
     elif run_number == 32:

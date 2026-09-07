@@ -302,16 +302,17 @@ def final_dfeffect_plots_WRAPPER(RUN, save_suffix, yvar, analysis, return_debug=
                     if analysis == "rank_up_vs_down": # Scatter, each datapt a (date, cr, shape) and color by things (e.g, cr)
                         from pythonlib.dataset.dataset_analy.grammar import chunk_rank_global_extract
                         from pythonlib.tools.pandastools import plot_45scatter_means_flexible_grouping_color_mapper
-                        _HACK = True # Untru this after fix the epoch naems for cross-AB dates.
+                        _HACK = False # Untru this after fix the epoch naems for cross-AB dates.
 
                         # Will assume these, so verify
                         assert all(DFEFFECT["chunk_rank_same"] == True)
                         assert all(DFEFFECT["shape_same"] == True)
-                        assert all(DFEFFECT["epoch_1"] == "none")
-                        assert all(DFEFFECT["epoch_2"] == "none")
                         DFEFFECT["shape"] = DFEFFECT["shape_1"]
                         DFEFFECT["chunk_rank"] = DFEFFECT["chunk_rank_1"]
-                        DFEFFECT["epoch"] = DFEFFECT["epoch_1"]
+                        if False: # This actulaly doenst' make sense. This causes chunk_rank_global_extract to fail"
+                            assert all(DFEFFECT["epoch_1"] == "none")
+                            assert all(DFEFFECT["epoch_2"] == "none")
+                            DFEFFECT["epoch"] = DFEFFECT["epoch_1"]
 
                         # This date epochs not set well, will fail
                         if _HACK:
@@ -323,12 +324,14 @@ def final_dfeffect_plots_WRAPPER(RUN, save_suffix, yvar, analysis, return_debug=
                         if True: # Good code. I'm just testing.
                             # Get chunk rank global
                             # try:
-                            assert all(dfeffect["task_kind_12"] == "prims_on_grid|prims_on_grid")
-                            dfeffect["task_kind"] = "prims_on_grid" # Hacky, to get the followng to not break
-                            _ = chunk_rank_global_extract(dfeffect, shape_ratio_max= 0.99)
-                            list_var_to_color = [None, "chunk_rank_12", "chunk_rank_global"]
+                            if "epoch" in DFEFFECT:
+                                assert all(dfeffect["task_kind_12"] == "prims_on_grid|prims_on_grid")
+                                dfeffect["task_kind"] = "prims_on_grid" # Hacky, to get the followng to not break
+                                _ = chunk_rank_global_extract(dfeffect, shape_ratio_max= 1.0)
+                                list_var_to_color = [None, "chunk_rank_12", "chunk_rank_global"]
                             # except Exception as err:
-                            #     list_var_to_color = [None, "chunk_rank_12"]
+                            else:
+                                list_var_to_color = [None, "chunk_rank_12"]
 
                             #################################################################
                             # (1) Scatterplot
@@ -352,7 +355,7 @@ def final_dfeffect_plots_WRAPPER(RUN, save_suffix, yvar, analysis, return_debug=
                         from neuralmonkey.scripts.analy_syntax_good_eucl_state_MULT import final_dfeffect_load_dfgaps
 
                         ### (1) Load gaps data
-                        DFGAPS, map_gapsemantic_to_dfgaps = final_dfeffect_load_dfgaps(dfeffect, animal, savedir)
+                        _, map_gapsemantic_to_dfgaps = final_dfeffect_load_dfgaps(dfeffect, animal, savedir)
 
                         ### (2) Plot scatter, overlaying gaps durations
                         from pythonlib.tools.pandastools import pivot_table
@@ -2332,7 +2335,7 @@ def final_dfeffect_postprocess(DFEFFECT_ALL, animal, analysis, savedir, n_min_tr
     #     integerify_values(DFEFFECT, f"{col}_1")
     #     integerify_values(DFEFFECT, f"{col}_2")
     #     DFEFFECT = append_col_with_grp_index(DFEFFECT, [f"{col}_1", f"{col}_2"], f"{col}_12")                
-
+    
     ### For "two shapes" extra thigs to do.
     if analysis == "two_shapes":
         print("Two shapes, before removing cross-AB probes and aligning to chunk_rank_global: ", len(DFEFFECT))
