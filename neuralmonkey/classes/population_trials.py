@@ -689,5 +689,28 @@ class PopTrials():
         else:
             path = f"{savedir}/PT.pkl"
 
+        print("Saving PT to: ", path)
         with open(path, "wb") as f:
             pickle.dump(self, f)
+
+if __name__=="__main__":
+    import sys
+    from neuralmonkey.classes.session import load_mult_session_helper
+
+    SAVEDIR = f"/lemur2/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/PopanalTrial"
+
+    animal = sys.argv[1]
+    date = int(sys.argv[2])
+
+    # Load neural and beh data
+    MS = load_mult_session_helper(date, animal, MINIMAL_LOADING=True, spikes_version="kilosort_if_exists") 
+
+    # Extract PT [This will take a few minutes]
+    PT = MS.trialpop_extract_wrapper(remove_bloat=True)
+    
+    # Extract behavioral data -- this saves it in PT before you save PT
+    dfbeh = PT.datasetbeh_extract_df_trialaligned()
+
+    # Finally save
+    del MS
+    PT.save(SAVEDIR, suffix=f"{animal}-{date}")
