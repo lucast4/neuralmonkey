@@ -160,8 +160,14 @@ def plotwrap_two_shapes(DFallpa, SAVEDIR_PLOTS):
 
     for bregion in DFallpa["bregion"].unique().tolist():
         pa = _extract_pa(DFallpa, bregion, apply_grammar_preprocessing=True)
-        pa.datamod_append_col_with_grp_index(["chunk_rank_global", "chunk_within_rank_fromlast"], "crg_ranklast")
-        pa.datamod_append_col_with_grp_index(["chunk_rank_global", "chunk_n_in_chunk"], "crg_n")     
+
+        # To prep variables for specific plots
+        from pythonlib.tools.pandastools import append_col_with_grp_index
+        dflab = pa.Xlabels["trials"]
+        dflab = append_col_with_grp_index(dflab, ["gridloc", "CTXT_loc_prev"], "loc_locprev")
+        dflab = append_col_with_grp_index(dflab, ["chunk_within_rank_semantic_v3", "gridloc", "CTXT_loc_prev"], "cwr_loc_locprev")
+        dflab = append_col_with_grp_index(dflab, ["epoch", "chunk_rank_global"], "epoch_crg")
+        pa.Xlabels["trials"] = dflab
 
         # (1) 
         LIST_VARS = [
@@ -179,8 +185,10 @@ def plotwrap_two_shapes(DFallpa, SAVEDIR_PLOTS):
 
         # (2) 
         LIST_VARS = [
-            ("chunk_rank_global", "epoch", "chunk_within_rank_fromlast"),
-            ("chunk_within_rank_fromlast", "epoch", "crg_n"),
+            ("chunk_rank_global", "epoch", "chunk_within_rank_semantic_v3"),
+            ("chunk_within_rank_semantic_v3", "epoch", "crg_n"),
+            # ("chunk_rank_global", "epoch", "chunk_within_rank_fromlast"),
+            # ("chunk_within_rank_fromlast", "epoch", "crg_n"),
             # ("chunk_n_in_chunk", "epoch", "crg_ranklast"),
             # ("chunk_within_rank_semantic_v2", "epoch", "chunk_rank_global"),
             ]
@@ -197,7 +205,25 @@ def plotwrap_two_shapes(DFallpa, SAVEDIR_PLOTS):
                 savefig(fig, f"{savedir}/{chan}-{bregion}.pdf")
                 plt.close("all")
 
+        # (3) Plots that control for location (separate it here, since it uses a pruned pa, to make sure plot size doesnt blow up)
+        for var_col in ["loc_locprev", "cwr_loc_locprev"]:
+            var_row, var_color = "epoch", "chunk_rank_global"
+            savedir = f"{SAVEDIR_PLOTS}/two_shapes/color={var_color}-row={var_row}-col={var_col}"
+            os.makedirs(savedir, exist_ok=True)
 
+            # Prune data
+            prune_min_n_trials = 4
+            list_epoch_crg = dflab["epoch_crg"].unique().tolist()
+            pathis, _, _ = pa.slice_extract_with_levels_of_conjunction_vars("epoch_crg", [var_col], 
+                prune_min_n_trials=prune_min_n_trials, levels_var = list_epoch_crg, prune_min_n_levs=None)
+                    # plot_counts_heatmap_savepath="/tmp/test.pdf")
+
+            for chan in pathis.Chans:
+                print("Plotting: ", bregion, var_color, var_row, var_col, chan)
+                fig = pathis.plotwrappergrid_smoothed_fr_splot_var_colored(var_row, var_col, var_color,
+                                                                    chan, do_sort=True, add_x_zero_line=True)
+                savefig(fig, f"{savedir}/{chan}-{bregion}.pdf")
+                plt.close("all")
 
 def _extract_pa(DFallpa, bregion, apply_grammar_preprocessing=True):
     """
@@ -226,7 +252,9 @@ def _extract_pa(DFallpa, bregion, apply_grammar_preprocessing=True):
 
         # Prune 
         n_min = 4
+        # print(pa.X.shape)
         pa = pa.slice_extract_with_levels_of_var_good_prune(["epoch", "chunk_rank_global", "shape", "chunk_n_in_chunk", "chunk_within_rank_fromlast"], n_min)
+        # print(pa.X.shape)
 
     else:
         # Use this for SP vs. Grammar
@@ -697,9 +725,11 @@ if __name__=="__main__":
     date = int(sys.argv[2])
     # question = sys.argv[3]
     # run_number = int(sys.argv[4])
-    PLOTS_DO = [2.3, 2.2, 2.1]
+    
+    PLOTS_DO = [2.3, 2.2, 2.1] # Boundary neurons
     PLOTS_DO = [2.3]
     PLOTS_DO = [1.3]
+    PLOTS_DO = [1.1]
 
     from neuralmonkey.classes.population_mult import load_handsaved_wrapper, dfpa_concat_merge_pa_along_trials, dfpa_concatbregion_preprocess_wrapper, dfpa_concat_bregion_to_combined_bregion
     from neuralmonkey.classes.population_mult import load_handsaved_wrapper, dfpa_concat_bregion_to_combined_bregion
