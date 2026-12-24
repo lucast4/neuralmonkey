@@ -2887,14 +2887,17 @@ def targeted_pca_clean_plots_and_dfdist(DFallpa, animal, date, SAVEDIR_ALL, DEBU
                                                                                         None, None, 
                                                                                         PLOT_COEFF_HEATMAP=False, 
                                                                                         savedir_coeff_heatmap=None, demean=False)
+
                         elif question == "4_shape_vs_chunk":
                             # Prune to just those (shapes/loc) that exist in both task_kind.
                             pa_subspace_this_this, _, _ = pa_subspace_this.slice_extract_with_levels_of_conjunction_vars("task_kind", ["shape", "gridloc"], 1,
                                                         levels_var=["prims_single", "prims_on_grid"])
+
                         elif question == "4c_shape_vs_chunk":
                             # Prune to just those (shapes) that exist in both task_kind.
                             pa_subspace_this_this, _, _ = pa_subspace_this.slice_extract_with_levels_of_conjunction_vars("task_kind", ["shape"], 1,
                                                         levels_var=["prims_single", "prims_on_grid"])                    
+                                                        
                         else:
                             pa_subspace_this_this = pa_subspace_this
 

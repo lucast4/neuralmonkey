@@ -22,7 +22,10 @@ from pythonlib.tools.pandastools import append_col_with_grp_index
 from pythonlib.tools.plottools import savefig
 import pickle
 from neuralmonkey.scripts.analy_euclidian_dist_pop_script_MULT import load_preprocess_get_dates
-from neuralmonkey.analyses.state_space_good import trajgood_plot_colorby_splotby_scalar_WRAPPER
+from neuralmonkey.analyses.state_space_good import (
+    trajgood_plot_colorby_splotby_scalar_WRAPPER,
+    trajgood_plot_colorby_dimsrows_by_condition,
+)
 import pickle
 import os
 import matplotlib.pyplot as plt
@@ -39,11 +42,37 @@ map_bregion_to_color = {
     "FP":"#287AC7",
 }
 
-def final_plot_state_space(analysis, RUN, subspace, LIST_VAR_VAR_OTHERS, iternum=0):
+def final_plot_state_space(analysis, RUN, subspace, LIST_VAR_VAR_OTHERS, iternum=0,
+                           also_plot_all_bregions=False, list_rowcol_layouts=None,
+                           animals=None, dates=None, bregions=None,
+                           list_dims_row_layouts=None, plot_default_subplots=True):
     """
     Make good state space plots for paper. 
     
     LT Checked
+
+    :param also_plot_all_bregions: if True, also save figures that put all brain
+      regions as subplot columns in one figure (rows = vars_others). Opt-in only.
+    :param list_rowcol_layouts: optional list of layouts. Each entry is either
+        (vars_rows, vars_cols)
+      or
+        (vars_rows, vars_cols, {"levs_rows": [...], "levs_cols": [...]})
+      For each (var_effect, vars_others) in LIST_VAR_VAR_OTHERS, if a layout's
+      row+col vars are all in vars_others, also save a 2D subplot-grid figure
+      with those rows/cols (same color = var_effect). Optional levs_* restrict
+      which row/col levels are plotted (and their order).
+    :param animals: optional list of animal names to run (default: Diego, Pancho).
+    :param dates: optional list of dates (ints) to keep. If None, use analysis defaults.
+    :param bregions: optional list of brain regions to plot. If None, all combined regions.
+    :param list_dims_row_layouts: optional list of dicts for paper-style figures where
+      each figure is one bregion, rows=PC dim pairs, cols=condition levels. Each dict:
+        {"var_effect": str,
+         "vars_cols": [str, ...],
+         "levs_cols": [str, ...],   # optional ordered compact conjunctions
+         "list_dims": [(0,1), (2,3), (4,5)],  # optional
+         "plot_kde": True}  # optional
+    :param plot_default_subplots: if False, skip the usual flat / rowcol plots and
+      only make list_dims_row_layouts (and also_plot_all_bregions if requested).
     """
     from neuralmonkey.classes.session import _REGIONS_IN_ORDER_COMBINED
 
@@ -52,73 +81,98 @@ def final_plot_state_space(analysis, RUN, subspace, LIST_VAR_VAR_OTHERS, iternum
     SAVEDIR = f"/lemur2/lucas/analyses/recordings/main/syntax_good/targeted_dim_redu_v2/run{RUN}"
     # yvar = "dist_yue_diff"
     
-    HACK = False # Just to plot subset, for quicker analy
     LIST_DIMS = [(0,1), (2,3), (4,5)]
     # LIST_DIMS = [(4,5)]
     # force_continuous = True # color using continuous colormap
     force_continuous = False # color using continuous colormap
+    if list_rowcol_layouts is None:
+        list_rowcol_layouts = []
+    if list_dims_row_layouts is None:
+        list_dims_row_layouts = []
+    if animals is None:
+        animals = ["Diego", "Pancho"]
+    if bregions is None:
+        bregions = list(_REGIONS_IN_ORDER_COMBINED)
+
+    def _load_pa_subspace(animal, date, bregion):
+        path = f"{SAVEDIR}/{animal}-{date}-q=RULE_ANBMCK_STROKE/bregion={bregion}/FITTING_subspc={subspace}-iter={iternum}/pa_subspace.pkl"
+        if not os.path.exists(path):
+            return None, None
+        print("loading path:", path)
+        with open(path, "rb") as f:
+            pa_subspace = pickle.load(f)
+
+        dflab = pa_subspace.Xlabels["trials"]
+        dflab["date"] = date
+
+        # In general, remove SP
+        if analysis != "pig_vs_sp":
+            inds = dflab[
+                ~(dflab["epoch"]=="base") &
+                (dflab["task_kind"]=="prims_on_grid")
+                ].index.tolist() # beucase "base" messes up global cr
+            pa_subspace = pa_subspace.slice_by_dim_indices_wrapper("trials", inds)
+            dflab = pa_subspace.Xlabels["trials"]
+
+        if analysis == "two_shapes":
+            from pythonlib.dataset.dataset_analy.grammar import chunk_rank_global_extract
+            assert animal=="Diego" and date in [240822, 240827], "only checked for these expts."
+            # To set up for other dates, run this and make sure that global chunk rank is aligned
+            # with shapes.
+            # from pythonlib.tools.pandastools import grouping_print_n_samples
+            # grouping_print_n_samples(dflab, ["epoch", "chunk_rank_global", "shape", "chunk_rank"])
+            dflab = pa_subspace.Xlabels["trials"]
+            chunk_rank_global_extract(dflab)
+
+        Xredu = pa_subspace.X # (chans, trials, 1)
+        x = Xredu.squeeze().T # (trials, chans)
+        dflab = pa_subspace.Xlabels["trials"].copy()
+        return x, dflab
 
     ### Iterate
-    for animal in ["Diego", "Pancho"]:
+    list_plot_kde = [True]
+    for animal in animals:
         list_dates, _, _, _ = load_preprocess_get_dates(animal, save_suffix)
         list_dates = list(set(list_dates))
 
         if analysis=="two_shapes":
-            assert animal == "Diego", "dont need to do this."
-            list_dates = [240827, 240822]
+            if animal == "Diego":
+                # assert animal == "Diego", "dont need to do this."
+                list_dates = [240827, 240822]
+            elif animal == "Pancho":
+                list_dates = [220902, 220906, 220907, 220908, 220909]
+            else:
+                assert False
 
-        if HACK:
-            # Just to plot a hand picked set of dates
-            list_dates = [230816, 230913, 231118, 230726]
-            # list_dates = [230726]
+        if dates is not None:
+            dates_keep = set(int(d) for d in dates)
+            list_dates = [d for d in list_dates if int(d) in dates_keep]
         
         for date in list_dates:
             savedir= f"{SAVEDIR}/MULT/final-{animal}-ss={save_suffix}-analy={analysis}/neural_state_space/{animal}-{date}"
             os.makedirs(savedir, exist_ok=True)
 
-            for bregion in _REGIONS_IN_ORDER_COMBINED:
-                
-                if HACK and bregion not in ["preSMA", "PMv", "M1"]:
+            # Optionally collect all bregions for a multi-region figure.
+            list_x_all = []
+            list_dflab_all = []
+            list_bregion_all = []
+
+            for bregion in bregions:
+                x, dflab = _load_pa_subspace(animal, date, bregion)
+                if x is None:
                     continue
 
-                # Make improved state space plots
-                path = f"{SAVEDIR}/{animal}-{date}-q=RULE_ANBMCK_STROKE/bregion={bregion}/FITTING_subspc={subspace}-iter={iternum}/pa_subspace.pkl"
+                if also_plot_all_bregions:
+                    dflab_b = dflab.copy()
+                    dflab_b["bregion"] = bregion
+                    list_x_all.append(x)
+                    list_dflab_all.append(dflab_b)
+                    list_bregion_all.append(bregion)
 
-                if os.path.exists(path):
-                    print("loading path:", path)
-                    with open(path, "rb") as f:
-                        pa_subspace = pickle.load(f)
-
-                    ### Plot all subspaces
-                    dflab = pa_subspace.Xlabels["trials"]
-                    dflab["date"] = date
-                    
-                    # In general, remove SP
-                    if analysis != "pig_vs_sp":
-                        inds = dflab[
-                            ~(dflab["epoch"]=="base") &
-                            (dflab["task_kind"]=="prims_on_grid")
-                            ].index.tolist() # beucase "base" messes up global cr
-                        pa_subspace = pa_subspace.slice_by_dim_indices_wrapper("trials", inds)
-                        dflab = pa_subspace.Xlabels["trials"]
-
-                    if analysis == "two_shapes":
-                        from pythonlib.dataset.dataset_analy.grammar import chunk_rank_global_extract
-                        assert animal=="Diego" and date in [240822, 240827], "only checked for these expts."
-                        # To set up for other dates, run this and make sure that global chunk rank is aligned
-                        # with shapes.
-                        # from pythonlib.tools.pandastools import grouping_print_n_samples
-                        # grouping_print_n_samples(dflab, ["epoch", "chunk_rank_global", "shape", "chunk_rank"])
-                        dflab = pa_subspace.Xlabels["trials"]
-                        chunk_rank_global_extract(dflab)
-
-                    Xredu = pa_subspace.X # (chans, trials, 1)
-                    x = Xredu.squeeze().T # (trials, chans)
-                    dflab = pa_subspace.Xlabels["trials"]
-                    
-                    ### Second, plot scalar neural data
-                    # for plot_kde in [True, False]:
-                    for plot_kde in [True, False]:
+                ### Second, plot scalar neural data
+                # for plot_kde in [True, False]:
+                if plot_default_subplots:
+                    for plot_kde in list_plot_kde:
                         for var_effect, vars_others in LIST_VAR_VAR_OTHERS:
                             trajgood_plot_colorby_splotby_scalar_WRAPPER(x, dflab, var_effect, savedir,
                                                                             vars_subplot=vars_others, list_dims=LIST_DIMS,
@@ -126,6 +180,74 @@ def final_plot_state_space(analysis, RUN, subspace, LIST_VAR_VAR_OTHERS, iternum
                                                                             save_suffix=f"kde={plot_kde}-{bregion}-iter={iternum}",
                                                                             force_continuous=force_continuous)
                             plt.close("all")
+
+                            # Optional caller-specified 2D subplot layouts (rows x cols).
+                            vars_others_set = set(vars_others) if vars_others is not None else set()
+                            for layout in list_rowcol_layouts:
+                                if len(layout) == 2:
+                                    vars_rows, vars_cols = layout
+                                    layout_opts = {}
+                                elif len(layout) == 3:
+                                    vars_rows, vars_cols, layout_opts = layout
+                                    layout_opts = dict(layout_opts) if layout_opts is not None else {}
+                                else:
+                                    raise ValueError(f"Bad list_rowcol_layouts entry: {layout}")
+                                vars_rows = list(vars_rows)
+                                vars_cols = list(vars_cols)
+                                needed = set(vars_rows) | set(vars_cols)
+                                if not needed.issubset(vars_others_set):
+                                    continue
+                                trajgood_plot_colorby_splotby_scalar_WRAPPER(
+                                    x, dflab, var_effect, savedir,
+                                    vars_subplot=None, list_dims=LIST_DIMS,
+                                    overlay_mean_orig=True, plot_kde=plot_kde,
+                                    save_suffix=f"kde={plot_kde}-{bregion}-iter={iternum}",
+                                    force_continuous=force_continuous,
+                                    vars_subplot_rows=vars_rows,
+                                    vars_subplot_cols=vars_cols,
+                                    levs_subplots_rows=layout_opts.get("levs_rows"),
+                                    levs_subplots_cols=layout_opts.get("levs_cols"))
+                                plt.close("all")
+
+                # Optional: one figure per bregion with rows=PC dim pairs, cols=conditions.
+                for layout in list_dims_row_layouts:
+                    var_effect = layout["var_effect"]
+                    vars_cols = list(layout["vars_cols"])
+                    trajgood_plot_colorby_dimsrows_by_condition(
+                        x, dflab, var_effect, vars_cols,
+                        list_dims=layout.get("list_dims", LIST_DIMS),
+                        savedir=savedir,
+                        levs_cols=layout.get("levs_cols"),
+                        plot_kde=layout.get("plot_kde", True),
+                        force_continuous=force_continuous,
+                        save_suffix=f"kde={layout.get('plot_kde', True)}-{bregion}-iter={iternum}")
+                    plt.close("all")
+
+            # One figure with all brain regions as subplot columns.
+            if also_plot_all_bregions and len(list_x_all) > 0:
+                n_feat_min = min(xx.shape[1] for xx in list_x_all)
+                x_all = np.concatenate([xx[:, :n_feat_min] for xx in list_x_all], axis=0)
+                dflab_all = pd.concat(list_dflab_all, ignore_index=True)
+                for plot_kde in list_plot_kde:
+                    for var_effect, vars_others in LIST_VAR_VAR_OTHERS:
+                        if vars_others is None or len(vars_others) == 0:
+                            trajgood_plot_colorby_splotby_scalar_WRAPPER(
+                                x_all, dflab_all, var_effect, savedir,
+                                vars_subplot=["bregion"], list_dims=LIST_DIMS,
+                                overlay_mean_orig=True, plot_kde=plot_kde,
+                                save_suffix=f"kde={plot_kde}-ALL_BREGIONS-iter={iternum}",
+                                force_continuous=force_continuous)
+                        else:
+                            trajgood_plot_colorby_splotby_scalar_WRAPPER(
+                                x_all, dflab_all, var_effect, savedir,
+                                vars_subplot=None, list_dims=LIST_DIMS,
+                                overlay_mean_orig=True, plot_kde=plot_kde,
+                                save_suffix=f"kde={plot_kde}-ALL_BREGIONS-iter={iternum}",
+                                force_continuous=force_continuous,
+                                vars_subplot_rows=list(vars_others),
+                                vars_subplot_cols=["bregion"],
+                                levs_subplots_cols=list_bregion_all)
+                        plt.close("all")
 
 def final_dfeffect_plots_WRAPPER(RUN, save_suffix, yvar, analysis, return_debug=False, skip_ratio_stats=False,
         n_shuff_ratio=1000, HACK_RETURN_DFEFFECT=False, HACK_ANIMALS=None):
@@ -853,6 +975,7 @@ def final_dfeffect_compute_ratio_OLS_deviation(DFEFFECT, eff1, eff2, FIT_MODE = 
         return float(1.0 - ss_res / ss_tot) if ss_tot > 0 else np.nan
 
     def _proj_resid(x0, y0, a, b):
+        # LT CHECKED MS.
         denom = np.sqrt(1.0 + b ** 2)
         residual_ortho = (y0 - a - b * x0) / denom
         projection = (x0 + (y0 - a) * b) / denom

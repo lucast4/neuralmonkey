@@ -1326,7 +1326,9 @@ class PopAnal():
     def slice_extract_with_levels_of_conjunction_vars(self, var, vars_others,
                                                       prune_min_n_trials=5, prune_min_n_levs=2,
                                                       plot_counts_heatmap_savepath=None,
-                                                      levels_var=None):
+                                                      levels_var=None,
+                                                      plot_counts_heatmap_savepath_pre=None,
+                                                      ):
         """
         Keep only levels of vars_others, which have at least <prune_min_n_trials> across
         <prune_min_n_levs> many levels of var. Remove all levels of var and vars_others which
@@ -1345,6 +1347,7 @@ class PopAnal():
                                                                  prune_levels_with_low_n=True,
                                                                  ignore_values_called_ignore=True,
                                                                  plot_counts_heatmap_savepath=plot_counts_heatmap_savepath,
+                                                                 plot_counts_heatmap_savepath_pre=plot_counts_heatmap_savepath_pre,
                                                                  levels_var=levels_var)
         # print(len(dflab), len(dfout))
         # print(dflab.index)

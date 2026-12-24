@@ -1606,7 +1606,9 @@ def trajgood_plot_colorby_splotby_scalar_WRAPPER(X, dflab, var_color, savedir,
                                                  skip_subplots_lack_mult_colors=True, save_suffix=None,
                                                  plot_3D = False,
                                                  overlay_mean_orig = False,
-                                                 plot_kde=False, force_continuous=False):
+                                                 plot_kde=False, force_continuous=False,
+                                                 vars_subplot_rows=None, vars_subplot_cols=None,
+                                                 levs_subplots_rows=None, levs_subplots_cols=None):
     """
     Final wrapper to make many plots, each figure showing supblots one for each levv of otehr var, colored
     by levels of var. Across figures, show different projections to dim pairs. And plot sepraerpte figuers for
@@ -1622,6 +1624,9 @@ def trajgood_plot_colorby_splotby_scalar_WRAPPER(X, dflab, var_color, savedir,
     :param STROKES_TASK:
     :param overlay_mean_var_color, str, which variable (in var_color, if it is list) to use for coloring. This doesnt affect
     the grouping of trails to compute means, which always uses var_color. Controls only how means are collored.
+    :param vars_subplot_rows, vars_subplot_cols: optional lists of column names. If both set, arrange
+      subplots as a 2D grid (rows x cols) instead of a flat wrap over vars_subplot.
+    :param levs_subplots_rows, levs_subplots_cols: optional explicit level orders for the row/col grid.
     :return:
     """
     from neuralmonkey.analyses.state_space_good import cleanup_remove_labels_ignore
@@ -1630,6 +1635,10 @@ def trajgood_plot_colorby_splotby_scalar_WRAPPER(X, dflab, var_color, savedir,
         save_suffix = f"-{save_suffix}"
     else:
         save_suffix = ""
+
+    use_rowcol = (vars_subplot_rows is not None) and (vars_subplot_cols is not None)
+    if use_rowcol:
+        assert vars_subplot is None, "Pass either vars_subplot or vars_subplot_rows/cols, not both"
 
     if overlay_mean:
         assert isinstance(var_color, list)
@@ -1697,12 +1706,23 @@ def trajgood_plot_colorby_splotby_scalar_WRAPPER(X, dflab, var_color, savedir,
 
     if isinstance(vars_subplot, str):
         vars_subplot = [vars_subplot]
+    if isinstance(vars_subplot_rows, str):
+        vars_subplot_rows = [vars_subplot_rows]
+    if isinstance(vars_subplot_cols, str):
+        vars_subplot_cols = [vars_subplot_cols]
 
     labels_color = dflab[var_color].tolist()
     # text_to_plot = labels_color
     text_to_plot = None
 
-    if vars_subplot is None:
+    if use_rowcol:
+        dflab = append_col_with_grp_index(dflab, vars_subplot_rows, "_subplot_row", strings_compact=True)
+        dflab = append_col_with_grp_index(dflab, vars_subplot_cols, "_subplot_col", strings_compact=True)
+        labels_subplot = None
+        vars_subplot_string = None
+        vars_subplot_rows_string = "|".join(vars_subplot_rows)
+        vars_subplot_cols_string = "|".join(vars_subplot_cols)
+    elif vars_subplot is None:
         labels_subplot = None
         vars_subplot_string = None
     else:
@@ -1729,23 +1749,42 @@ def trajgood_plot_colorby_splotby_scalar_WRAPPER(X, dflab, var_color, savedir,
         if len(xs)==0:
             continue
 
-        # Without overlaid drawings.
-        fig, axes, map_levo_to_ax, map_levo_to_inds = trajgood_plot_colorby_splotby_scalar(xs, ys,
-                                                                                           labels_color, labels_subplot, var_color,
-                                                                                           vars_subplot_string, SIZE=7,
-                                                                                           alpha=alpha,
-                                                                                           overlay_mean=overlay_mean_orig,
-                                                                                           text_to_plot=text_to_plot,
-                                                                                           skip_subplots_lack_mult_colors=skip_subplots_lack_mult_colors,
-                                                                                           n_min_per_levo=n_min_per_levo,
-                                                                                           connect_means_with_line=connect_means_with_line,
-                                                                                           connect_means_with_line_levels=connect_means_with_line_levels,
-                                                                                           plot_3D=plot_3D, zs=zs,
-                                                                                           plot_kde=plot_kde,
-                                                                                           force_continuous=force_continuous)
+        if use_rowcol:
+            assert not plot_3D, "rowcol layout is 2D only"
+            dfthis = pd.DataFrame({
+                var_color: labels_color,
+                "_subplot_row": dflab["_subplot_row"].tolist(),
+                "_subplot_col": dflab["_subplot_col"].tolist(),
+                "x": xs,
+                "y": ys,
+            })
+            fig, axes, map_levo_to_ax, map_levo_to_inds = _trajgood_plot_colorby_splotby_scalar_rowcol(
+                dfthis, var_color, "_subplot_row", "_subplot_col",
+                overlay_mean=overlay_mean_orig, alpha=alpha, SIZE=SIZE,
+                plot_kde=plot_kde, force_continuous=force_continuous,
+                levs_row=levs_subplots_rows, levs_col=levs_subplots_cols)
+            path = (f"{savedir}/color={var_color_for_name}"
+                    f"-sub_rows={vars_subplot_rows_string}-sub_cols={vars_subplot_cols_string}"
+                    f"-dims={dim1, dim2}{save_suffix}.pdf")
+        else:
+            # Without overlaid drawings.
+            fig, axes, map_levo_to_ax, map_levo_to_inds = trajgood_plot_colorby_splotby_scalar(xs, ys,
+                                                                                               labels_color, labels_subplot, var_color,
+                                                                                               vars_subplot_string, SIZE=7,
+                                                                                               alpha=alpha,
+                                                                                               overlay_mean=overlay_mean_orig,
+                                                                                               text_to_plot=text_to_plot,
+                                                                                               skip_subplots_lack_mult_colors=skip_subplots_lack_mult_colors,
+                                                                                               n_min_per_levo=n_min_per_levo,
+                                                                                               connect_means_with_line=connect_means_with_line,
+                                                                                               connect_means_with_line_levels=connect_means_with_line_levels,
+                                                                                               plot_3D=plot_3D, zs=zs,
+                                                                                               plot_kde=plot_kde,
+                                                                                               force_continuous=force_continuous)
+            path = f"{savedir}/color={var_color_for_name}-sub={vars_subplot_string}-dims={dim1, dim2}{save_suffix}.pdf"
 
         # Overlay means, including option to use one set of variables for grouping, and a subset of those variables for coloring.
-        if overlay_mean and colorby_ind_in_vars_mean is not None:
+        if overlay_mean and colorby_ind_in_vars_mean is not None and map_levo_to_ax is not None:
             for levo, ax in map_levo_to_ax.items():
                 inds = map_levo_to_inds[levo]
                 xsthis = xs[inds]
@@ -1758,14 +1797,13 @@ def trajgood_plot_colorby_splotby_scalar_WRAPPER(X, dflab, var_color, savedir,
                                                               colorby_ind_in_vars_mean)
 
         # Save
-        path = f"{savedir}/color={var_color_for_name}-sub={vars_subplot_string}-dims={dim1, dim2}{save_suffix}.pdf"
         print("fig:", path)
         if fig is not None:
             print("Saving ... ", path)
             savefig(fig, path)
 
         # With drawings
-        if STROKES_BEH is not None or STROKES_TASK is not None:
+        if (not use_rowcol) and (STROKES_BEH is not None or STROKES_TASK is not None):
             fig, axes, map_levo_to_ax, map_levo_to_inds = trajgood_plot_colorby_splotby_scalar(xs, ys,
                                                                                                labels_color, labels_subplot, var_color,
                                                                                                vars_subplot_string, SIZE=7, alpha=0.2,
@@ -1996,7 +2034,7 @@ def _trajgood_plot_colorby_splotby_scalar(df, var_color_by, var_subplots,
                                           connect_means_with_line=False,
                                           connect_means_with_line_levels=None,
                                           plot_3D=False,
-                                          plot_kde=False, kde_plot_scatter=True, kde_ellipses=True, kde_text_labels=False, kde_plot_contours=True, kde_levels=6,
+                                          plot_kde=False, kde_plot_scatter=True, kde_ellipses=False, kde_text_labels=False, kde_plot_contours=True, kde_levels=6,
                                           force_continuous=False):
     """ [GOOD], to plot scatter of pts, colored by one variable, and split across
     subplots by another variable.
@@ -2129,6 +2167,9 @@ def _trajgood_plot_colorby_splotby_scalar(df, var_color_by, var_subplots,
         from pythonlib.tools.plottools import share_axes
         share_axes(fig.axes, "both")
 
+    if plot_kde and (not plot_3D):
+        _trajgood_style_kde_subplot_grid(axes)
+
     if plot_3D:
         xs = np.stack(df["x"])
         ys = np.stack(df["y"])
@@ -2146,6 +2187,235 @@ def _trajgood_plot_colorby_splotby_scalar(df, var_color_by, var_subplots,
             ax.set_xlim([min(zs), max(zs)])
 
     return fig, axes, map_levo_to_ax, map_levo_to_inds
+
+
+def _trajgood_style_kde_subplot_grid(axes):
+    """
+    Style a grid of shared-axis KDE state-space subplots:
+    - 2x tick label fontsize
+    - 1.2x spine linewidth
+    - tick labels on all subplots
+    - keep legend on each panel
+
+    Written by Cursor
+    """
+    axes_flat = list(np.atleast_1d(axes).ravel())
+    if len(axes_flat) == 0:
+        return
+
+    def _tick_labelsize(ax):
+        for lab in list(ax.get_xticklabels()) + list(ax.get_yticklabels()):
+            fs = lab.get_fontsize()
+            if fs:
+                return float(fs)
+        fs = plt.rcParams.get("xtick.labelsize", 10)
+        try:
+            return float(fs)
+        except (TypeError, ValueError):
+            return 10.0
+
+    for ax in axes_flat:
+        for spine in ax.spines.values():
+            lw = spine.get_linewidth()
+            if lw is None or lw == 0:
+                lw = plt.rcParams.get("axes.linewidth", 1.0)
+            spine.set_linewidth(float(lw) * 1.2)
+
+        ax.tick_params(axis="both", labelsize=_tick_labelsize(ax) * 2,
+                       labelbottom=True, labelleft=True)
+
+
+def _trajgood_plot_colorby_splotby_scalar_rowcol(df, var_color_by, var_subplots_rows, var_subplots_cols,
+                                                 overlay_mean=False, alpha=0.5, SIZE=5,
+                                                 plot_kde=False, kde_plot_scatter=True, kde_ellipses=False,
+                                                 kde_text_labels=False, kde_plot_contours=True, kde_levels=6,
+                                                 force_continuous=False,
+                                                 levs_row=None, levs_col=None):
+    """
+    Like _trajgood_plot_colorby_splotby_scalar, but arrange subplots on a 2D grid:
+    rows = levels of var_subplots_rows, cols = levels of var_subplots_cols.
+
+    Written by Cursor
+    """
+    from pythonlib.tools.plottools import legend_add_manual, share_axes
+
+    labellist = df[var_color_by].unique().tolist()
+    map_lev_to_color, color_type, _ = _trajgood_make_colors_discrete_var(labellist, force_continuous=force_continuous)
+
+    def _levels(series, levs_force):
+        present = set(series.unique().tolist())
+        if levs_force is not None:
+            return [lev for lev in levs_force if lev in present]
+        return sort_mixed_type(list(present))
+
+    levs_row = _levels(df[var_subplots_rows], levs_row)
+    levs_col = _levels(df[var_subplots_cols], levs_col)
+    if len(levs_row) == 0 or len(levs_col) == 0:
+        return None, None, None, None
+
+    nrows, ncols = len(levs_row), len(levs_col)
+    fig, axes = plt.subplots(nrows, ncols, sharex=False, sharey=False,
+                             figsize=(ncols * SIZE, nrows * SIZE))
+    if nrows == 1 and ncols == 1:
+        axes = np.array([[axes]])
+    elif nrows == 1:
+        axes = np.array([axes])
+    elif ncols == 1:
+        axes = axes.reshape(-1, 1)
+
+    map_levo_to_inds = {}
+    map_levo_to_ax = {}
+    ax_for_legend = None
+    for i_row, lev_row in enumerate(levs_row):
+        for i_col, lev_col in enumerate(levs_col):
+            ax = axes[i_row, i_col]
+            levo = (lev_row, lev_col)
+            dfthis = df[(df[var_subplots_rows] == lev_row) & (df[var_subplots_cols] == lev_col)]
+            map_levo_to_inds[levo] = dfthis.index.tolist()
+            map_levo_to_ax[levo] = ax
+
+            if len(dfthis) == 0:
+                ax.axis("off")
+                continue
+
+            xs = np.stack(dfthis["x"])
+            ys = np.stack(dfthis["y"])
+            labels_color = dfthis[var_color_by].values
+            ax_for_legend = ax
+
+            if plot_kde:
+                from pythonlib.tools.pandastools import plot_class_kde
+                plot_class_kde(dfthis, "x", "y", var_color_by, levels=kde_levels, ax=ax,
+                               text_labels=kde_text_labels, scatter=kde_plot_scatter,
+                               ellipses=kde_ellipses, cmap_per_class=map_lev_to_color,
+                               plot_contours=kde_plot_contours)
+            else:
+                _trajgood_plot_colorby_scalar_BASE_GOOD(
+                    xs, ys, labels_color, ax, map_lev_to_color, color_type,
+                    overlay_mean, False, None, alpha, SIZE)
+
+            # Re-apply after plot_class_kde, which overwrites title/axis labels.
+            ax.set_title(f"{lev_row}|{lev_col}")
+            ax.set_xlabel("")
+            ax.set_ylabel(str(lev_row) if i_col == 0 else "")
+
+    share_axes(fig.axes, "both")
+    if plot_kde:
+        _trajgood_style_kde_subplot_grid(axes)
+    elif color_type == "discr" and ax_for_legend is not None:
+        # Non-KDE path has no per-ax legend from plot_class_kde.
+        legend_add_manual(axes[0, 0] if axes[0, 0].axison else ax_for_legend,
+                          list(map_lev_to_color.keys()),
+                          list(map_lev_to_color.values()), loc="best")
+    return fig, axes, map_levo_to_ax, map_levo_to_inds
+
+
+def trajgood_plot_colorby_dimsrows_by_condition(X, dflab, var_color, vars_cols, list_dims,
+                                                savedir, levs_cols=None, plot_kde=True,
+                                                force_continuous=False, SIZE=5, save_suffix=None,
+                                                overlay_mean=True):
+    """
+    One figure: rows = PC dim pairs in list_dims, cols = levels of vars_cols conjunction.
+    Color = var_color. Axis limits shared within each row (same dim pair), not across rows.
+
+    :param X: (n_trials, n_feats)
+    :param vars_cols: list of dflab column names defining subplot columns
+    :param list_dims: list of (dim_i, dim_j), one per figure row
+    :param levs_cols: optional ordered list of compact conjunction strings for columns
+
+    Written by Cursor
+    """
+    from pythonlib.tools.plottools import share_axes, savefig
+    from pythonlib.tools.pandastools import append_col_with_grp_index, plot_class_kde
+
+    if save_suffix is not None:
+        save_suffix = f"-{save_suffix}"
+    else:
+        save_suffix = ""
+
+    dflab = dflab.copy()
+    dflab = append_col_with_grp_index(dflab, vars_cols, "_subplot_col", strings_compact=True)
+    present = set(dflab["_subplot_col"].unique().tolist())
+    if levs_cols is None:
+        levs_cols = sort_mixed_type(list(present))
+    else:
+        levs_cols = [lev for lev in levs_cols if lev in present]
+    if len(levs_cols) == 0 or len(list_dims) == 0:
+        return None
+
+    list_dims_keep = []
+    for dims in list_dims:
+        dims = tuple(dims[:2])
+        if X.shape[1] >= max(dims) + 1:
+            list_dims_keep.append(dims)
+    list_dims = list_dims_keep
+    if len(list_dims) == 0:
+        return None
+
+    labellist = dflab[var_color].unique().tolist()
+    map_lev_to_color, color_type, _ = _trajgood_make_colors_discrete_var(
+        labellist, force_continuous=force_continuous)
+
+    nrows, ncols = len(list_dims), len(levs_cols)
+    fig, axes = plt.subplots(nrows, ncols, sharex=False, sharey=False,
+                             figsize=(ncols * SIZE, nrows * SIZE))
+    if nrows == 1 and ncols == 1:
+        axes = np.array([[axes]])
+    elif nrows == 1:
+        axes = np.array([axes])
+    elif ncols == 1:
+        axes = axes.reshape(-1, 1)
+
+    for i_row, (dim1, dim2) in enumerate(list_dims):
+        row_label = f"{dim1 + 1} vs {dim2 + 1}"
+        for i_col, lev_col in enumerate(levs_cols):
+            ax = axes[i_row, i_col]
+            inds = np.where(dflab["_subplot_col"].values == lev_col)[0]
+            if len(inds) == 0:
+                ax.axis("off")
+                continue
+
+            dfthis = pd.DataFrame({
+                var_color: dflab.iloc[inds][var_color].values,
+                "x": X[inds, dim1],
+                "y": X[inds, dim2],
+            })
+            if plot_kde:
+                plot_class_kde(dfthis, "x", "y", var_color, ax=ax,
+                               scatter=True, ellipses=False, text_labels=False,
+                               cmap_per_class=map_lev_to_color, plot_contours=True)
+            else:
+                _trajgood_plot_colorby_scalar_BASE_GOOD(
+                    dfthis["x"].values, dfthis["y"].values, dfthis[var_color].values,
+                    ax, map_lev_to_color, color_type, overlay_mean, False, None, 0.5, SIZE)
+
+            ax.set_title(str(lev_col) if i_row == 0 else "")
+            ax.set_xlabel("")
+            ax.set_ylabel(row_label if i_col == 0 else "")
+
+        # Share limits within this dim-pair row only.
+        share_axes(list(axes[i_row, :]), "both")
+
+    if plot_kde:
+        _trajgood_style_kde_subplot_grid(axes)
+        # Keep row dim labels after KDE overwrite / styling.
+        for i_row, (dim1, dim2) in enumerate(list_dims):
+            if axes[i_row, 0].axison:
+                axes[i_row, 0].set_ylabel(f"{dim1 + 1} vs {dim2 + 1}")
+            for i_col, lev_col in enumerate(levs_cols):
+                if i_row == 0 and axes[i_row, i_col].axison:
+                    axes[i_row, i_col].set_title(str(lev_col))
+
+    vars_cols_string = "|".join(vars_cols)
+    dims_string = ",".join([f"({d[0]},{d[1]})" for d in list_dims])
+    path = (f"{savedir}/PAPER_EXAMPLE-color={var_color}-sub_cols={vars_cols_string}"
+            f"-dimsrows={dims_string}{save_suffix}.pdf")
+    print("fig:", path)
+    print("Saving ... ", path)
+    savefig(fig, path)
+    plt.close(fig)
+    return fig
+
 
 def trajgood_construct_df_from_raw(X, times, labels, labelvars):
     """

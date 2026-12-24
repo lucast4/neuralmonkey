@@ -16,6 +16,37 @@ import  matplotlib.pyplot as plt
 
 # (animal, date, question) --> DFallPA
 
+def load_handsaved_wrapper_easy(animal, date, version, combine_areas=True, question=None):
+    """Load DFallpa, inferring twind from whichever matching file exists on disk.
+    
+    Written by Cursor
+    """
+    import re
+
+    assert question is not None
+    
+    basedir = "/lemur2/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan"
+    pattern = (f"{basedir}/DFallpa-{animal}-{date}-{version}-kilosort_if_exists-"
+               f"norm=None-combine={combine_areas}-t1=*-t2=*-quest={question}.pkl")
+    paths = [p for p in glob.glob(pattern)
+             if "spkcnts" not in os.path.basename(p) and "-RAW" not in os.path.basename(p)]
+    assert len(paths) > 0, f"No DFallpa files found matching: {pattern}"
+    # assert len(paths) < 2, f"Found too many paths: {paths}"
+
+    twinds = []
+    for path in paths:
+        m = re.search(r"t1=(-?\d+\.?\d*)-t2=(-?\d+\.?\d*)", os.path.basename(path))
+        assert m is not None, f"Could not parse t1/t2 from: {path}"
+        twinds.append((float(m.group(1)), float(m.group(2))))
+
+    twinds_unique = list(set(twinds))
+    assert len(twinds_unique) == 1, f"Multiple twinds found: {twinds_unique} among {paths}"
+    twind = twinds_unique[0]
+
+    return load_handsaved_wrapper(animal, date, version, combine_areas,
+                            question=question, twind=twind)
+
+
 def load_handsaved_wrapper(animal=None, date=None, version=None, combine_areas=True, 
                            return_none_if_no_exist=False, use_time = True, question=None,
                            ignore_question=False, also_return_path=False, 
@@ -51,36 +82,6 @@ def load_handsaved_wrapper(animal=None, date=None, version=None, combine_areas=T
         else:
             path = f"/lemur2/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan/DFallpa-{animal}-{date}-{version}-kilosort_if_exists-norm={norm}-combine={combine_areas}.pkl"
         
-        # if animal == "Diego" and date == 230615 and version == "trial":
-        #     path = "/home/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan/DFallpa-Diego-230615-trial-kilosort_if_exists-norm=None-combine=True.pkl" # SP, shape vs. loc, all events, good.
-        # elif animal == "Pancho" and date == 220715 and version == "trial":
-        #     path = "/home/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan/DFallpa-Pancho-220715-trial-kilosort_if_exists-norm=None-combine=True.pkl" # SP, has all events.
-        # elif animal == "Diego" and date == 230630 and version == "trial":
-        #     path = "/home/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan/DFallpa-Diego-230630-trial-kilosort_if_exists-norm=None-combine=True.pkl"
-        # elif animal == "Diego" and date == 230630 and version == "stroke":
-        #     path = "/home/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan/DFallpa-Diego-230630-stroke-kilosort_if_exists-norm=None-combine=True.pkl"
-        # elif animal == "Diego" and date == 240612 and version == "trial":
-        #     # PROBLEM - is not rule extraction! Just PIG
-        #     path = "/home/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan/DFallpa-Diego-240612-trial-kilosort_if_exists-norm=None-combine=True.pkl"
-        # elif animal == "Diego" and date == 240612 and version == "stroke":
-        #     # PROBLEM - is not rule extraction! Just PIG
-        #     path = "/home/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan/DFallpa-Diego-240612-stroke-kilosort_if_exists-norm=None-combine=True.pkl"
-        # elif animal == "Diego" and date == 240614 and version == "trial":
-        #     # PROBLEM - is not rule extraction! Just PIG
-        #     path = "/home/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan/DFallpa-Diego-240614-trial-kilosort_if_exists-norm=None-combine=True.pkl"
-        # elif animal == "Diego" and date == 240614 and version == "stroke":
-        #     # PROBLEM - is not rule extraction! Just PIG
-        #     path = "/home/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan/DFallpa-Diego-240614-stroke-kilosort_if_exists-norm=None-combine=True.pkl"
-        # elif animal == "Diego" and date == 240619 and version == "trial":
-        #     # PROBLEM - is not rule extraction! Just PIG
-        #     path = "/home/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan/DFallpa-Diego-240619-trial-kilosort_if_exists-norm=None-combine=True.pkl"
-        # elif animal == "Diego" and date == 240619 and version == "stroke":
-        #     # PROBLEM - is not rule extraction! Just PIG
-        #     path = "/home/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan/DFallpa-Diego-240619-stroke-kilosort_if_exists-norm=None-combine=True.pkl"
-        # elif animal == "Pancho" and date == 230623 and version == "trial":
-        #     # PROBLEM - is not rule extraction! Just PIG
-        #     path = "/home/lucas/Dropbox/SCIENCE/FREIWALD_LAB/DATA/Xuan/DFallpa-Pancho-230623-trial-kilosort_if_exists-norm=None-combine=True.pkl"
-
         if load_spike_counts_version:
             # Load spike counts version
             from pythonlib.tools.expttools import deconstruct_filename

@@ -1185,6 +1185,9 @@ def gapdur_mult_plotsummary_3_slower_if_upcoming_chunk_longer(DFGAPS, savedir, e
     for is_chunk_transition in [False, True]:
         df = dfgaps[dfgaps["is_chunk_transition"] == is_chunk_transition].reset_index(drop=True)
 
+        if len(df) == 0 or df["datapt"].nunique() < 2:
+            continue
+
         # I think it's better to just model each datapt group as conjunctive, rather than marginals. Less assumption of linearity.
         x_vars = ["nremain_in_chunk", "gap_dist_z", "datapt"]
         x_vars_is_cat = [False, False, True]
